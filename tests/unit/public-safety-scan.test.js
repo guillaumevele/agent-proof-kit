@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { scanPublicSurface } from "../../src/core/public-safety-scan.js";
@@ -97,4 +97,20 @@ test("fails when a file is too large to scan", () => {
   assert.equal(result.status, "fail");
   assert.equal(result.skippedFiles.length, 1);
   assert.ok(result.findings.some((finding) => finding.id === "surface.file_not_scanned"));
+});
+
+test("scoped scans keep nested files in order and reset positions across patterns and files", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "agent-proof-positions-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const name of ["b", "a", "ab", "dist"]) {
+    mkdirSync(join(dir, name));
+    writeFileSync(join(dir, name, "log"), "first\r\nx last\nlast");
+  }
+  const result = scanPublicSurface(dir, {
+    secretPatterns: [{ id: "last", pattern: "last" }, { id: "empty", pattern: "(?=first)" }],
+    privateTerms: ["LAST", "", "First"]
+  }, { includedPaths: ["b\\log", "a/log", "dist/log", "missing"] });
+  assert.equal(result.filesScanned, 2);
+  assert.deepEqual(result.findings.map((item) => item.location),
+    ["a", "b"].flatMap((name) => ["2:3", "3:1", "1:1", "2:3", "1:1"].map((pos) => join(name, "log") + ":" + pos)));
 });

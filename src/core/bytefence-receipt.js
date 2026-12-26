@@ -153,7 +153,7 @@ export function verifyByteFenceReceipt({
   }
 
   try {
-    ({ parsed, bytes: receiptBytes } = parseReceipt(receipt, receiptBytes));
+    parsed = parseReceipt(receipt, receiptBytes);
   } catch (error) {
     return failedVerification(error);
   }
@@ -484,13 +484,13 @@ function prepareRawReceiptBytes(receipt) {
 
 function parseReceipt(receipt, preparedBytes) {
   if (preparedBytes) {
-    return { parsed: parseReceiptBytes(preparedBytes), bytes: preparedBytes };
+    return parseReceiptBytes(preparedBytes);
   }
   if (receipt && typeof receipt === "object" && !Array.isArray(receipt)) {
     assertReceiptObjectBudget(receipt);
     const canonical = canonicalByteFenceJsonBytes(receipt);
     if (canonical.length > BYTEFENCE_MAX_RECEIPT_BYTES) throw receiptTooLargeError();
-    return { parsed: structuredClone(receipt), bytes: null };
+    return structuredClone(receipt);
   }
   throw new ByteFenceContractError("receipt.shapeInvalid", "The receipt must be bytes or a JSON object.", "$");
 }

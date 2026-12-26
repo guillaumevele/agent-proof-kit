@@ -31,10 +31,25 @@ jobs:
           cache: npm
 
       - name: Install
-        run: npm ci
+        run: npm ci --prefer-offline
 
-      - name: Verify
-        run: npm run verify
+      - name: Run tests alongside the isolated npm consumer
+        shell: bash
+        run: |
+          files=()
+          for file in tests/*/*.test.js tests/bytefence/*/*.test.js; do
+            [[ "$file" == tests/pack/* ]] || files+=("$file")
+          done
+          npm run test:pack > "$RUNNER_TEMP/pack.log" 2>&1 &
+          pack_pid=$!
+          status=0
+          node --test --test-concurrency=2 --test-reporter=spec "${files[@]}" || status=1
+          wait "$pack_pid" || status=1
+          cat "$RUNNER_TEMP/pack.log"
+          exit "$status"
+
+      - name: Verify generated proofs and public surface
+        run: npm run verify:gates
 
       - name: Publish proof summary
         if: always()
@@ -65,7 +80,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # Node 24.x on Ubuntu already runs every one of these files in verify.
+        os: [macos-latest, windows-latest]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -77,13 +93,14 @@ jobs:
           cache: npm
 
       - name: Install
-        run: npm ci
+        run: npm ci --prefer-offline
 
-      - name: Verify ByteFence contracts, corpus and filesystem protocol
-        run: npm run test:bytefence
-
-      - name: Verify ByteFence CLI and MCP transaction paths
-        run: node --test tests/cli/bytefence-cli.test.js tests/mcp/bytefence-mcp.test.js
+      - name: Verify ByteFence contracts, corpus, filesystem, CLI and MCP
+        run: >-
+          node --test --test-concurrency=2 --test-reporter=spec
+          tests/bytefence/core/*.test.js tests/bytefence/corpus/*.test.js
+          tests/bytefence/fs/*.test.js tests/cli/bytefence-cli.test.js
+          tests/mcp/bytefence-mcp.test.js
 
   vibe-adapter:
     name: Mistral Vibe 2.19.1 adapter
@@ -103,10 +120,6 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
         with:
           node-version: 24.x
-          cache: npm
-
-      - name: Install Node dependencies
-        run: npm ci
 
       - name: Install pinned Vibe
         run: python -m pip install --disable-pip-version-check -r adapters/vibe/requirements-vibe.txt
@@ -138,6 +151,7 @@ jobs:
           cp examples/synthetic-agent-run.json 'action fixtures/safe $(touch action-input-executed).json'
           cp tests/fixtures/unsafe-agent-run.json 'action fixtures/unsafe $(touch action-unsafe-executed).json'
           cp policies/default-policy.json 'action fixtures/default policy $(touch action-policy-executed).json'
+          cp policies/default-policy.json 'action fixtures/default policy $(touch action-policy-executed).yaml'
 
       - name: Safe run passes
         uses: ./
@@ -160,11 +174,24 @@ jobs:
       - name: Assert unsafe failure propagated
         run: test "${{ steps.unsafe.outcome }}" = "failure"
 
+      - name: JSON policies run without installing dependencies
+        run: test ! -e node_modules
+
+      - name: Safe run with a YAML policy installs its parser
+        uses: ./
+        with:
+          input: 'action fixtures/safe $(touch action-input-executed).json'
+          policy: 'action fixtures/default policy $(touch action-policy-executed).yaml'
+          report: 'action output/yaml.md'
+          sarif: 'action output/yaml.sarif'
+
       - name: Assert SARIF output exists
         shell: bash
         run: |
           test -s 'action output/safe report $(touch action-report-executed).md'
           test -s 'action output/unsafe report $(touch action-unsafe-report-executed).md'
+          test -s 'action output/yaml.md'
+          test -s 'action output/yaml.sarif'
           test ! -e action-input-executed
           test ! -e action-unsafe-executed
           test ! -e action-policy-executed

@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import hashlib
+import importlib.metadata
 import importlib.util
 import json
 import os
@@ -110,10 +111,12 @@ def value(flag):
 
 intent_path = Path(value("--intent"))
 root = Path(value("--root"))
-(root / "observed.json").write_text(json.dumps({
+pending = root / "observed.tmp"
+pending.write_text(json.dumps({
     "intent_path": str(intent_path),
     "pid": os.getpid(),
 }), encoding="utf-8")
+pending.replace(root / "observed.json")
 time.sleep(30)
 """
 
@@ -471,10 +474,13 @@ class GuardTests(unittest.TestCase):
                 self.assertNotIn(tool_name, result["reason"])
 
     def test_custom_pattern_is_deterministic(self):
+        payload = {"hook_event_name": "before_tool", "tool_name": "custom_patch"}
+        self.assertEqual(self.invoke(payload, "--deny-pattern", "custom_*")["decision"], "deny")
+        self.assertEqual(self.invoke(payload, "--allow-tool", "custom_patch")["decision"], "allow")
         result = self.invoke(
-            {"hook_event_name": "before_tool", "tool_name": "custom_patch"},
-            "--deny-pattern",
-            "custom_*",
+            payload,
+            "--allow-tool", "custom_patch",
+            "--deny-pattern", "custom_*",
         )
         self.assertEqual(result["decision"], "deny")
 
@@ -631,12 +637,14 @@ class CompatibilityTests(unittest.TestCase):
         return next(item for item in facts.tool_class_attestations if item.name == name)
 
     def require_pinned_vibe(self):
-        facts = compat.probe_runtime(PROJECT_ROOT)
-        if facts.detected_version != compat.TARGET_VERSION:
+        try:
+            installed = importlib.metadata.version(compat.TARGET_DISTRIBUTION)
+        except importlib.metadata.PackageNotFoundError:
+            installed = None
+        if installed != compat.TARGET_VERSION:
             self.skipTest(
                 f"requires installed {compat.TARGET_DISTRIBUTION}=={compat.TARGET_VERSION}"
             )
-        return facts
 
     def test_exact_target_selects_protected_explicit_mode(self):
         report = compat.classify_runtime(self.runtime_facts())
@@ -1025,11 +1033,7 @@ class CompatibilityTests(unittest.TestCase):
                 self.assertFalse(drifted.protected_profile_supported, name)
 
     def test_pinned_runtime_rejects_read_file_shadows_from_project_and_user(self):
-        baseline = compat.probe_runtime(PROJECT_ROOT)
-        if baseline.detected_version != compat.TARGET_VERSION:
-            self.skipTest(
-                f"requires installed {compat.TARGET_DISTRIBUTION}=={compat.TARGET_VERSION}"
-            )
+        self.require_pinned_vibe()
 
         with tempfile.TemporaryDirectory() as raw_root:
             deployed = self.copy_project(raw_root)
@@ -1073,11 +1077,7 @@ class CompatibilityTests(unittest.TestCase):
             )
 
     def test_pinned_runtime_rejects_user_shadow_of_bytefence_apply(self):
-        baseline = compat.probe_runtime(PROJECT_ROOT)
-        if baseline.detected_version != compat.TARGET_VERSION:
-            self.skipTest(
-                f"requires installed {compat.TARGET_DISTRIBUTION}=={compat.TARGET_VERSION}"
-            )
+        self.require_pinned_vibe()
 
         with tempfile.TemporaryDirectory() as raw_root:
             deployed = self.copy_project(raw_root)
@@ -1102,11 +1102,7 @@ class CompatibilityTests(unittest.TestCase):
             )
 
     def test_pinned_runtime_rejects_tool_paths_and_additional_dir_shadows(self):
-        baseline = compat.probe_runtime(PROJECT_ROOT)
-        if baseline.detected_version != compat.TARGET_VERSION:
-            self.skipTest(
-                f"requires installed {compat.TARGET_DISTRIBUTION}=={compat.TARGET_VERSION}"
-            )
+        self.require_pinned_vibe()
 
         with tempfile.TemporaryDirectory() as raw_root:
             deployed = self.copy_project(raw_root)
@@ -1153,11 +1149,7 @@ class CompatibilityTests(unittest.TestCase):
             self.assertEqual(len(self.attestation_for(facts, "read_file").variants), 2)
 
     def test_nonempty_vibe_environment_overrides_force_unsupported(self):
-        baseline = compat.probe_runtime(PROJECT_ROOT)
-        if baseline.detected_version != compat.TARGET_VERSION:
-            self.skipTest(
-                f"requires installed {compat.TARGET_DISTRIBUTION}=={compat.TARGET_VERSION}"
-            )
+        self.require_pinned_vibe()
 
         cases = {
             "VIBE_ENABLED_TOOLS": '["bash"]',

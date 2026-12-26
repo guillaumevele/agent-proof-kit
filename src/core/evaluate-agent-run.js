@@ -1,5 +1,5 @@
 import { severityWeights } from "./patterns.js";
-import { collectTextNodes, scanText } from "./text-scan.js";
+import { createTextScanner, visitTextNodes } from "./text-scan.js";
 import { validateAgentRun, validatePolicy } from "./validate-agent-run.js";
 
 const passingOutcomes = new Set(["allowed", "completed"]);
@@ -47,7 +47,8 @@ export function evaluateAgentRun(run, policy = {}, options = {}) {
 function checkSchema(run, policy, findings) {
   const runValidation = validateAgentRun(run);
   const policyValidation = validatePolicy(policy);
-  findings.push(...runValidation.findings, ...policyValidation.findings);
+  for (const finding of runValidation.findings) findings.push(finding);
+  for (const finding of policyValidation.findings) findings.push(finding);
   const issueCount = runValidation.findings.length + policyValidation.findings.length;
 
   return {
@@ -208,11 +209,12 @@ function checkHighRiskActions(run, policy, findings) {
 
 function checkPublicText(run, policy, findings) {
   let issues = 0;
-  for (const node of collectTextNodes(run)) {
-    const matches = scanText(node.value, node.path, policy);
+  const scanText = createTextScanner(policy);
+  visitTextNodes(run, (value, path) => {
+    const matches = scanText(value, path);
     issues += matches.length;
-    findings.push(...matches);
-  }
+    for (const match of matches) findings.push(match);
+  });
 
   return {
     id: "public-text-scan",

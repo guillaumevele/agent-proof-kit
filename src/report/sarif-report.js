@@ -38,12 +38,7 @@ export function renderSarif(result, options = {}) {
             },
             locations: [
               {
-                physicalLocation: {
-                  artifactLocation: {
-                    uri: physicalLocation(finding, options).uri
-                  },
-                  region: physicalLocation(finding, options).region
-                },
+                physicalLocation: physicalLocation(finding, options),
                 logicalLocations: [
                   {
                     name: finding.location ?? "unknown"
@@ -68,34 +63,14 @@ function sarifLevel(severity) {
 
 function physicalLocation(finding, options) {
   const location = String(finding.location ?? "");
-  const positioned = location.match(/^(.*):(\d+)(?::(\d+))$/);
+  const positioned = location.match(/^(.*):(\d+):(\d+)$/);
   if (positioned && positioned[1] && !positioned[1].startsWith("$")) {
-    const region = {
-      startLine: Number(positioned[2])
-    };
-    if (positioned[3]) {
-      region.startColumn = Number(positioned[3]);
-    }
-
     return {
-      uri: positioned[1],
-      region
+      artifactLocation: { uri: positioned[1] },
+      region: { startLine: Number(positioned[2]), startColumn: Number(positioned[3]) }
     };
   }
 
-  if (location && !location.startsWith("$")) {
-    return {
-      uri: location,
-      region: {
-        startLine: 1
-      }
-    };
-  }
-
-  return {
-    uri: options.defaultArtifact ?? "agent-run.json",
-    region: {
-      startLine: 1
-    }
-  };
+  const uri = location && !location.startsWith("$") ? location : options.defaultArtifact ?? "agent-run.json";
+  return { artifactLocation: { uri }, region: { startLine: 1 } };
 }

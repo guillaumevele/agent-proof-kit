@@ -368,7 +368,6 @@ def classify_runtime(facts: RuntimeFacts) -> CompatibilityReport:
         and facts.enabled_tools_exact
         and facts.tool_paths_empty
         and facts.remote_tool_sources_disabled
-        and facts.agent_profile_exact
         and facts.project_tools_inventory_exact
         and facts.tool_config_exact
         and facts.experimental_hooks_enabled
@@ -1069,24 +1068,6 @@ def _valid_sha256(value: object) -> bool:
         and len(value) == 64
         and all(character in "0123456789abcdef" for character in value)
     )
-
-
-def _resolve_configured_tool_paths(
-    project_root: Path, config_document: dict[str, object]
-) -> list[Path]:
-    raw_paths = config_document.get("tool_paths", [])
-    if not isinstance(raw_paths, list):
-        raise ValueError("tool_paths is not a list")
-
-    resolved: list[Path] = []
-    for raw_path in raw_paths:
-        if not isinstance(raw_path, str) or not raw_path.strip():
-            raise ValueError("tool_paths contains a non-path value")
-        path = Path(raw_path).expanduser()
-        if not path.is_absolute():
-            path = project_root / path
-        resolved.append(path.resolve())
-    return resolved
 
 
 def _class_evidence(tool_class: type[object]) -> ToolClassEvidence:

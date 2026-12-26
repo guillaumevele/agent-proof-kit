@@ -48,7 +48,7 @@ function validateNode(value, schema, location, rootSchema, issues) {
     if (branch !== undefined) validateNode(value, branch, location, rootSchema, issues);
   }
 
-  if (Object.hasOwn(schema, "const") && !constantMatches(value, schema.const)) {
+  if (Object.hasOwn(schema, "const") && !isDeepStrictEqual(value, schema.const)) {
     issues.push({ location, message: `Expected constant value: ${JSON.stringify(schema.const)}.` });
     return;
   }
@@ -142,10 +142,6 @@ function schemaMatches(value, schema, location, rootSchema) {
   const branchIssues = [];
   validateNode(value, schema, location, rootSchema, branchIssues);
   return branchIssues.length === 0;
-}
-
-function constantMatches(value, expected) {
-  return isDeepStrictEqual(value, expected);
 }
 
 function matchesType(value, type) {

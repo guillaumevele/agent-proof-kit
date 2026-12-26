@@ -29,13 +29,12 @@ jobs:
 
 The action writes a Markdown report and a SARIF file. It fails when the underlying CLI gate fails.
 
-The action is self-contained from a clean consumer checkout: before invoking
-the CLI, it installs only the production dependency graph pinned by the
-repository's `package-lock.json` inside `github.action_path`. The install uses
-`npm ci --omit=dev --ignore-scripts --no-audit --no-fund`; callers therefore do
-not need to install this repository's dependencies themselves. A Node.js 22 or
-newer runtime and npm registry access (or a populated npm cache) are still
-required.
+The action in this checkout requires Node.js 22 or newer. A `.json` policy works in a clean
+checkout without an npm install. For other policy filenames, including
+`.yaml` and `.yml`, the action installs the production dependencies pinned by
+`package-lock.json` inside `github.action_path` with
+`npm ci --omit=dev --ignore-scripts --no-audit --no-fund`. This step requires
+npm registry access or a populated npm cache.
 
 Action inputs are passed to the CLI through environment variables and quoted
 as single shell arguments. Paths containing spaces or shell metacharacters are

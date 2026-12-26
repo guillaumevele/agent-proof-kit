@@ -28,6 +28,17 @@ test("reports invalid JSONL line numbers", () => {
   assert.throws(() => normalizeJsonlTrace("{\"type\":\"session\"}\n{broken}\n"), /line 2/);
 });
 
+test("JSONL adapters keep nonempty record numbers, CRLF and sequential literal redactions", () => {
+  for (const source of ["agent-proof-jsonl", "crewai-events", "codex-exec-jsonl"]) {
+    assert.throws(() => exportTraceFixture(" \n{}\r\n\r\n{broken}", { source }), /Invalid JSONL on line 2/);
+  }
+  const event = JSON.stringify({ event: "input", content: "a.b AXb A.B" });
+  const result = exportTraceFixture(event + "\r\n\n" + event, { redactTerms: ["a.b", "term-1"] });
+  assert.equal(result.redactedTerms, 8);
+  assert.deepEqual(result.run.inputs.map(({ content }) => content),
+    Array(2).fill("[redacted-[redacted-term-2]] AXb [redacted-[redacted-term-2]]"));
+});
+
 test("normalized JSONL output passes validation and release gates", () => {
   const run = normalizeJsonlTrace(jsonl);
   assert.equal(validateAgentRun(run).status, "pass");

@@ -36,6 +36,21 @@ test("glob patterns match files, directories and nested paths", () => {
   assert.equal(compilePattern("src/*.js").test("src/a/b.js"), false);
 });
 
+test("guard matches literal directories, globs and non-ASCII names like the pattern compiler", () => {
+  const patterns = ["a.b", "dir/", "src/[x]+", "café", "src/**/file?.js"];
+  const paths = ["a.b", "A.B/k", "a.bx", "dir", "dir/x", "dir/é", "dir/\n", "direction",
+    "src/[x]+/foo", "CAFÉ", "café", "src/file1.js", "src/nested/file2.js", ".mcp.json"];
+  for (const platform of ["linux", "darwin", "win32"]) {
+    const edits = paths.map((file_path) => ({ file_path }));
+    const result = evaluateGuard({ tool_name: "MultiEdit", tool_input: { edits } }, {
+      root, platform, config: { protected: patterns }
+    });
+    const expected = paths.filter((path) => isGuardControlPath(path, platform) ||
+      patterns.some((pattern) => compilePattern(pattern, platform !== "linux").test(path)));
+    assert.deepEqual(result.paths, expected);
+  }
+});
+
 test("Claude Code file tools are denied only for protected paths", () => {
   assert.equal(decide({ tool_name: "Edit", tool_input: { file_path: `${root}/src/config.js` } }).decision, "deny");
   assert.equal(decide({ tool_name: "Write", tool_input: { file_path: `${root}/src/other.js` } }).decision, "allow");

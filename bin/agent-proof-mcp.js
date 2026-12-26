@@ -28,13 +28,13 @@ import {
   parseByteFencePolicy
 } from "../src/core/bytefence-contract.js";
 import { evaluateByteFence } from "../src/core/bytefence-evaluate.js";
-import { inspectByteFenceTarget, readByteFenceTarget } from "../src/core/bytefence-path.js";
+import { inspectByteFenceTarget, readByteFenceTarget, sameByteFenceFileIdentity } from "../src/core/bytefence-path.js";
 import { receiptDigest as digestByteFenceReceipt } from "../src/core/bytefence-receipt.js";
 import { diffAgentRuns } from "../src/core/diff-agent-runs.js";
 import { isGuardControlPath } from "../src/core/guard.js";
 import { PROTECTED_CONFIG_PATH, findAgentProofRoot } from "../src/core/project-root.js";
 import { evaluateAgentRun } from "../src/core/evaluate-agent-run.js";
-import { compilePolicyDefinition, loadPolicyFile, readPolicyDefinition } from "../src/core/policy-loader.js";
+import { loadPolicyFile } from "../src/core/policy-loader.js";
 import { createProofAttestation, verifyProofAttestation } from "../src/core/proof-signature.js";
 import { scanPublicSurface } from "../src/core/public-safety-scan.js";
 import { exportTraceFixture, supportedTraceSources } from "../src/core/trace-export.js";
@@ -79,10 +79,11 @@ const generatedArtifacts = {
   [ArtifactName.PROOF_DASHBOARD]: "docs/generated/proof-dashboard.html"
 };
 
-const server = new McpServer({
+const serverInfo = {
   name: "agent-proof-mcp-server",
   version: packageInfo().version
-});
+};
+const server = new McpServer(serverInfo);
 
 server.registerTool(
   "agent_proof_status",
@@ -104,10 +105,11 @@ Use this first when an assistant needs to understand what proof artifacts, sampl
     }
   },
   async ({ response_format }) => toToolResult(() => {
+    const metadata = packageInfo();
     const info = {
       package: {
-        name: packageInfo().name,
-        version: packageInfo().version,
+        name: metadata.name,
+        version: metadata.version,
         root: packageRoot
       },
       workspaceRoot,
@@ -366,7 +368,7 @@ Use this when a team has a YAML policy DSL file or wants an assistant to inspect
   },
   async ({ input, write_path, response_format }) => toToolResult(() => {
     const inputRef = resolveInput(input, "examples/policies/strict-corporate-policy.yaml", "input");
-    const policy = compilePolicyDefinition(readPolicyDefinition(inputRef.path));
+    const policy = loadPolicyFile(inputRef.path);
     let writtenTo = null;
     if (write_path) {
       const out = resolveWorkspaceWritePath(write_path, "write_path");
@@ -538,14 +540,15 @@ Use this when an assistant needs a single JSON object that combines run evaluati
       rootDir: scanPath.path,
       displayRoot: scanPath.displayPath
     });
+    const metadata = packageInfo();
     const bundle = createProofBundle({
       evaluation,
       scan,
       metadata: {
-        version: packageInfo().version,
+        version: metadata.version,
         generatedAt: new Date().toISOString(),
         command: "agent_proof_create_bundle",
-        repository: packageInfo().repository?.url ?? null,
+        repository: metadata.repository?.url ?? null,
         commit: null
       }
     });
@@ -779,12 +782,13 @@ Use this when an assistant needs to inspect the sample report, SARIF export, pro
   async ({ artifact, response_format }) => toToolResult(() => {
     const path = generatedArtifacts[artifact];
     const absolutePath = resolve(packageRoot, path);
-    const content = readFileSync(absolutePath, "utf8");
+    const bytes = readFileSync(absolutePath);
+    const content = bytes.toString("utf8");
     if (response_format === ResponseFormat.JSON) {
       return JSON.stringify({
         artifact,
         path,
-        bytes: statSync(absolutePath).size,
+        bytes: bytes.length,
         content
       }, null, 2);
     }
@@ -803,7 +807,7 @@ ${content.trimEnd()}
 async function main() {
   const transport = new StdioServerTransport();
   await server.connect(transport);
-  console.error(`agent-proof-mcp-server ${packageInfo().version} running with workspace root ${workspaceRoot}`);
+  console.error(`${serverInfo.name} ${serverInfo.version} running with workspace root ${workspaceRoot}`);
 }
 
 function packageInfo() {
@@ -964,7 +968,7 @@ function writeFreshWorkspaceArtifact(output, bytes) {
       pathStat.isSymbolicLink() ||
       !pathStat.isFile() ||
       pathStat.nlink !== 1n ||
-      !sameFileIdentity(createdStat, pathStat)
+      !sameByteFenceFileIdentity(createdStat, pathStat)
     ) {
       throw new Error("The output identity changed while it was being written.");
     }
@@ -988,23 +992,12 @@ function removeOwnedWorkspaceArtifact(path, createdStat) {
   if (!createdStat) return;
   try {
     const current = lstatSync(path, { bigint: true });
-    if (!current.isSymbolicLink() && sameFileIdentity(createdStat, current)) {
+    if (!current.isSymbolicLink() && sameByteFenceFileIdentity(createdStat, current)) {
       unlinkSync(path);
     }
   } catch {
     // Cleanup is identity-checked and best effort; the operation still fails.
   }
-}
-
-function sameFileIdentity(left, right) {
-  const leftDev = String(left.dev);
-  const leftIno = String(left.ino);
-  const rightDev = String(right.dev);
-  const rightIno = String(right.ino);
-  if (leftDev === "0" && leftIno === "0" && rightDev === "0" && rightIno === "0") {
-    return false;
-  }
-  return leftDev === rightDev && leftIno === rightIno;
 }
 
 function assertInsideWorkspace(path, label) {

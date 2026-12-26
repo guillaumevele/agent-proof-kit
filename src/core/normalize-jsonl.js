@@ -51,18 +51,23 @@ export function normalizeJsonlTrace(text) {
   return run;
 }
 
-function parseJsonl(text) {
-  return text
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line, index) => {
-      try {
-        return JSON.parse(line);
-      } catch (error) {
-        throw new Error(`Invalid JSONL on line ${index + 1}: ${error.message}`);
-      }
-    });
+export function parseJsonl(text) {
+  if (typeof text !== "string") throw new TypeError("Expected JSONL text.");
+  const records = [];
+  let start = 0;
+  while (start < text.length) {
+    const newline = text.indexOf("\n", start);
+    const end = newline === -1 ? text.length : newline;
+    const line = text.slice(start, end).trim();
+    start = end + 1;
+    if (!line) continue;
+    try {
+      records.push(JSON.parse(line));
+    } catch (error) {
+      throw new Error(`Invalid JSONL on line ${records.length + 1}: ${error.message}`);
+    }
+  }
+  return records;
 }
 
 function stripType(event) {

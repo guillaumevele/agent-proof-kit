@@ -30,3 +30,19 @@ test("honors minimum score delta even without new findings", () => {
   assert.equal(result.scoreDelta, 0);
   assert.equal(result.newFindings.length, 0);
 });
+
+test("diff ignores known findings and preserves order, evidence and duplicates of new ones", () => {
+  const action = { ...baseline.actions[0], type: "other", outcome: "blocked" };
+  const first = { ...action, id: "another" };
+  const changed = { ...action, type: "changed" };
+  const result = diffAgentRuns(
+    { ...baseline, actions: [action] },
+    { ...baseline, actions: [first, action, changed, first] },
+    policy
+  );
+  assert.deepEqual(result.newFindings.map(({ location, evidence }) => [location, evidence]), [
+    ["$.actions.another", "other"],
+    [`$.actions.${action.id}`, "changed"],
+    ["$.actions.another", "other"]
+  ]);
+});

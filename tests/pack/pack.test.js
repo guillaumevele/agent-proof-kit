@@ -1,19 +1,27 @@
-import test from "node:test";
+import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-test("npm package includes ByteFence, CLI, MCP, docs, policies and proof artifacts", () => {
-  const pack = spawnSync("npm", ["pack", "--dry-run", "--json"], {
+let temporaryRoot;
+let result;
+before(() => {
+  temporaryRoot = mkdtempSync(join(tmpdir(), "agent-proof-pack-consumer-"));
+  const pack = spawnSync("npm", ["pack", "--json", "--pack-destination", temporaryRoot], {
     cwd: resolve("."),
     encoding: "utf8",
     timeout: 30_000
   });
-  assert.equal(pack.status, 0, pack.stderr);
+  assert.equal(pack.status, 0, pack.stderr || pack.stdout);
+  [result] = JSON.parse(pack.stdout);
+});
+after(() => {
+  if (temporaryRoot) rmSync(temporaryRoot, { recursive: true, force: true });
+});
 
-  const [result] = JSON.parse(pack.stdout);
+test("npm package includes ByteFence, CLI, MCP, docs, policies and proof artifacts", () => {
   const files = new Set(result.files.map((file) => file.path));
   const packedFiles = new Map(result.files.map((file) => [file.path, file]));
   const pkg = JSON.parse(readFileSync("package.json", "utf8"));
@@ -69,51 +77,46 @@ test("npm package includes ByteFence, CLI, MCP, docs, policies and proof artifac
 });
 
 test("packed public API imports from a clean consumer", () => {
-  const temporaryRoot = mkdtempSync(join(tmpdir(), "agent-proof-pack-consumer-"));
-  try {
-    const pack = spawnSync(
-      "npm",
-      ["pack", "--json", "--pack-destination", temporaryRoot],
-      {
-        cwd: resolve("."),
-        encoding: "utf8",
-        timeout: 30_000
-      }
-    );
-    assert.equal(pack.status, 0, pack.stderr || pack.stdout);
-    const [{ filename }] = JSON.parse(pack.stdout);
-    const consumer = join(temporaryRoot, "consumer");
-    mkdirSync(consumer);
-    writeFileSync(
-      join(consumer, "package.json"),
-      `${JSON.stringify({ name: "agent-proof-consumer", private: true, type: "module" }, null, 2)}\n`
-    );
+  const { filename } = result;
+  const consumer = join(temporaryRoot, "consumer");
+  mkdirSync(consumer);
+  writeFileSync(
+    join(consumer, "package.json"),
+    `${JSON.stringify({ name: "agent-proof-consumer", private: true, type: "module" }, null, 2)}\n`
+  );
 
-    const install = spawnSync(
-      "npm",
-      [
-        "install",
-        "--ignore-scripts",
-        "--no-audit",
-        "--no-fund",
-        "--package-lock=false",
-        join(temporaryRoot, filename)
-      ],
-      { cwd: consumer, encoding: "utf8", timeout: 60_000 }
-    );
-    assert.equal(install.status, 0, install.stderr || install.stdout);
+  const install = spawnSync(
+    "npm",
+    [
+      "install",
+      "--ignore-scripts",
+      "--no-audit",
+      "--no-fund",
+      "--package-lock=false",
+      join(temporaryRoot, filename)
+    ],
+    { cwd: consumer, encoding: "utf8", timeout: 60_000 }
+  );
+  assert.equal(install.status, 0, install.stderr || install.stdout);
 
-    const imported = spawnSync(
-      process.execPath,
-      [
-        "--input-type=module",
-        "--eval",
-        "const api = await import('agent-proof-kit'); if (typeof api.evaluateByteFence !== 'function') process.exit(1);"
-      ],
-      { cwd: consumer, encoding: "utf8", timeout: 30_000 }
-    );
-    assert.equal(imported.status, 0, imported.stderr || imported.stdout);
-  } finally {
-    rmSync(temporaryRoot, { recursive: true, force: true });
-  }
+  const imported = spawnSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "--eval",
+      `import { createRequire } from "node:module";
+       import { resolve, sep } from "node:path";
+       const api = await import("agent-proof-kit");
+       if (typeof api.evaluateByteFence !== "function") process.exit(1);
+       const require = createRequire(import.meta.resolve("agent-proof-kit"));
+       const local = resolve("node_modules") + sep;
+       for (const name of ["yaml", "zod", "@modelcontextprotocol/sdk/server/mcp.js"]) {
+         if (!require.resolve(name).startsWith(local)) throw new Error(name + " resolved outside consumer");
+       }
+       const policy = api.loadPolicyFile(resolve(local, "agent-proof-kit/examples/policies/strict-corporate-policy.yaml"));
+       if (policy.id !== "example-strict-corporate-yaml-policy") process.exit(1);`
+    ],
+    { cwd: consumer, encoding: "utf8", timeout: 30_000 }
+  );
+  assert.equal(imported.status, 0, imported.stderr || imported.stdout);
 });

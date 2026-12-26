@@ -187,7 +187,8 @@ export function evaluateByteFence({
       )
     );
   }
-  if (policy.preserveUtf8Bom && hasUtf8Bom(before) !== hasUtf8Bom(proposed)) {
+  const hadBom = hasUtf8Bom(before);
+  if (policy.preserveUtf8Bom && hadBom !== hasUtf8Bom(proposed)) {
     scopeFailures.push(
       finding(
         "candidate.bomChanged",
@@ -199,7 +200,7 @@ export function evaluateByteFence({
     );
   }
 
-  const payloadStart = hasUtf8Bom(before) ? 3 : 0;
+  const payloadStart = hadBom ? 3 : 0;
   const replacesFullTarget =
     mutation.range.before.start === payloadStart && mutation.range.before.end === before.length;
   if (policy.denyFullTargetReplacement && replacesFullTarget) {
@@ -208,7 +209,7 @@ export function evaluateByteFence({
     );
   }
 
-  const deletionRatio = before.length === 0 ? 0 : mutation.oldBytes.length / before.length;
+  const deletionRatio = mutation.oldBytes.length / before.length;
   if (deletionRatio > policy.maxDeletionRatio) {
     limitFailures.push(
       limitFinding("change.deletionRatioExceeded", "The declared deletion ratio exceeds policy.", {

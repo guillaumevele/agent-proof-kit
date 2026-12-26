@@ -12,6 +12,8 @@ import {
   deriveByteFenceCandidate,
   deriveByteFenceMutation,
   findByteOccurrences,
+  hasUtf8Bom,
+  isValidUtf8,
   parseByteFenceJsonDocument,
   parseByteFenceIntent,
   parseByteFencePolicy
@@ -88,6 +90,30 @@ test("rejects duplicate JSON keys after escape decoding at every object depth", 
       ),
     "document.duplicateKey"
   );
+});
+
+test("UTF-8 validation checks the whole view while BOM detection reads only its prefix", () => {
+  const view = new Uint8Array([0xff, ...UTF8_BOM, 0x61, 0xff]).subarray(1);
+  assert.equal(hasUtf8Bom(view), true);
+  assert.equal(hasUtf8Bom(view.subarray(0, 2)), false);
+  assert.equal(hasUtf8Bom(view.subarray(1)), false);
+  assert.equal(isValidUtf8(view), false);
+  assert.equal(isValidUtf8(view.subarray(0, 4)), true);
+  assert.equal(isValidUtf8(Buffer.from("café 𝄞")), true);
+  for (const invalid of [[0xc0, 0x80], [0xed, 0xa0, 0x80], [0xf4, 0x90, 0x80, 0x80], [0xe2, 0x82]]) {
+    assert.equal(isValidUtf8(Buffer.from(invalid)), false);
+  }
+  assertContractError(() => hasUtf8Bom("text"), "input.bytesRequired");
+  assert.equal(isValidUtf8("text"), false);
+});
+
+test("strict JSON handles mixed escapes and rejects malformed string tokens without disclosure", () => {
+  const value = 'a"\\/\b\f\n\r\t\u0000𝄞';
+  const valid = Buffer.from(JSON.stringify({ value, next: "plain" }));
+  assert.equal(parseByteFenceJsonDocument(valid).value, value);
+  for (const invalid of ['"raw\nline"', '"\\q"', '"\\u12xz"', '"abc\\"', '"abc\\', '{"\\q":1}']) {
+    assertContractError(() => parseByteFenceJsonDocument(Buffer.from(invalid)), "document.jsonInvalid");
+  }
 });
 
 test("prevents policies from relaxing the seven fixed v0.1 safety flags", () => {

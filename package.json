@@ -49,7 +49,8 @@
     "bytefence:benchmark": "node scripts/bytefence/benchmark.js",
     "bytefence:reproduce-vibe": "node scripts/bytefence/reproduce-vibe-mixed-eol.js",
     "refresh": "npm run report:generate && npm run artifacts:generate && npm run coverage:generate",
-    "verify": "npm run test:unit && npm run test:schema && npm run test:bytefence && npm run test:adapter && npm run test:diff && npm run test:sarif && npm run test:cli && npm run test:mcp && npm run test:guard && npm run test:signature && npm run test:dashboard && npm run test:pack && npm run report:verify && npm run artifacts:verify && npm run coverage:verify && npm run scan:leaks && npm run scan:generated"
+    "verify:gates": "npm run report:verify && npm run artifacts:verify && npm run coverage:verify && npm run scan:leaks && npm run scan:generated",
+    "verify": "node --test --test-concurrency=2 --test-reporter=spec tests/*/*.test.js tests/bytefence/*/*.test.js && npm run verify:gates"
   },
   "engines": {
     "node": ">=22"

@@ -1,7 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { diffAgentRuns } from "../../src/core/diff-agent-runs.js";
-import { evaluateAgentRun } from "../../src/core/evaluate-agent-run.js";
 import { normalizeJsonlTrace } from "../../src/core/normalize-jsonl.js";
 import { createProofAttestation } from "../../src/core/proof-signature.js";
 import { scanPublicSurface } from "../../src/core/public-safety-scan.js";
@@ -17,17 +16,9 @@ export function buildMachineArtifacts() {
   const regressionRun = readJson("examples/synthetic-agent-run-regression.json");
 
   const normalized = normalizeJsonlTrace(readFileSync("examples/synthetic-agent-events.jsonl", "utf8"));
-  const regressionEvaluation = evaluateAgentRun(regressionRun, policy, {
-    inputPath: "examples/synthetic-agent-run-regression.json",
-    policyPath: "policies/default-policy.json"
-  });
   const diff = diffAgentRuns(baselineRun, regressionRun, policy, {
     baselinePath: "examples/synthetic-agent-run.json",
     candidatePath: "examples/synthetic-agent-run-regression.json",
-    policyPath: "policies/default-policy.json"
-  });
-  const evaluation = evaluateAgentRun(baselineRun, policy, {
-    inputPath: "examples/synthetic-agent-run.json",
     policyPath: "policies/default-policy.json"
   });
   const scan = scanPublicSurface(".", policy, {
@@ -36,7 +27,7 @@ export function buildMachineArtifacts() {
     includedPaths: readTrackedPaths()
   });
   const bundle = createProofBundle({
-    evaluation,
+    evaluation: diff.baseline,
     scan,
     metadata: {
       version: packageMetadata.version,
@@ -54,7 +45,7 @@ export function buildMachineArtifacts() {
 
   return {
     "docs/generated/normalized-agent-run.json": `${JSON.stringify(normalized, null, 2)}\n`,
-    "docs/generated/sample-agent-proof.sarif": `${renderSarif(regressionEvaluation, {
+    "docs/generated/sample-agent-proof.sarif": `${renderSarif(diff.candidate, {
       defaultArtifact: "examples/synthetic-agent-run-regression.json"
     })}\n`,
     "docs/generated/sample-agent-run-diff.json": `${JSON.stringify(diff, null, 2)}\n`,

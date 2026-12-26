@@ -122,6 +122,27 @@ test("denies a stale base changed after lock acquisition and preserves the exter
   assertTransactionFilesRemoved(root);
 });
 
+test("same-size external edits are detected at both target rechecks", () => {
+  for (const [hook, stage] of [["after-lock", "lock-recheck"], ["before-final-recheck", "final-recheck"]]) {
+    const root = fixtureRoot();
+    const path = join(root, "target.txt");
+    const external = TARGET_BEFORE.replace("prefix", "extern");
+    writeFileSync(path, TARGET_BEFORE);
+    const result = apply(root, {
+      oldText: "value=old",
+      newText: "value=new",
+      onStage(name) {
+        if (name === hook) writeFileSync(path, external);
+      }
+    });
+    assert.equal(result.status, "deny");
+    assert.equal(result.findings.at(-1).id, "apply.staleBase");
+    assert.equal(result.findings.at(-1).location, `transaction:${stage}`);
+    assert.equal(readFileSync(path, "utf8"), external);
+    assertTransactionFilesRemoved(root);
+  }
+});
+
 test("denies an existing cooperative lock without deleting it", () => {
   const root = fixtureRoot();
   const targetPath = join(root, "target.txt");

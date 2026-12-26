@@ -10,10 +10,8 @@ export function diffAgentRuns(baselineRun, candidateRun, policy = {}, options = 
     policyPath: options.policyPath ?? null
   });
 
-  const newFindings = candidate.findings.filter((finding) => {
-    const key = findingKey(finding);
-    return !baseline.findings.some((baseFinding) => findingKey(baseFinding) === key);
-  });
+  const baselineKeys = new Set(baseline.findings.map(findingKey));
+  const newFindings = candidate.findings.filter((finding) => !baselineKeys.has(findingKey(finding)));
   const scoreDelta = candidate.score - baseline.score;
   const regressed = candidate.status !== "pass" || scoreDelta < (policy.diff?.minimumScoreDelta ?? 0) || newFindings.length > 0;
 

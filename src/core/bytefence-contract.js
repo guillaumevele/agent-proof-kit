@@ -1,3 +1,4 @@
+import { isUtf8 } from "node:buffer";
 import { createHash } from "node:crypto";
 import { TextDecoder } from "node:util";
 
@@ -87,29 +88,7 @@ export function parseByteFenceJsonDocument(documentBytes, kind = "document") {
 
 export function parseByteFenceIntent(intentBytes) {
   const intent = parseJsonBytes(intentBytes, "intent");
-  assertExactKeys(intent, intentKeys, "intent");
-  assertEqual(intent.$schema, BYTEFENCE_INTENT_SCHEMA, "intent.schemaUnsupported", "$.$schema");
-  assertEqual(intent.operation, "exactReplace", "intent.operationUnsupported", "$.operation");
-  assertString(intent.targetPath, "intent.shapeInvalid", "$.targetPath", { min: 1, max: 4096 });
-  validateTargetPath(intent.targetPath);
-  assertEqual(intent.encoding, "utf-8", "intent.encodingUnsupported", "$.encoding");
-  assertString(intent.oldText, "intent.shapeInvalid", "$.oldText", { min: 1 });
-  assertString(intent.newText, "intent.shapeInvalid", "$.newText");
-  assertNoLoneSurrogates(intent.oldText, "intent.surrogateInvalid", "$.oldText");
-  assertNoLoneSurrogates(intent.newText, "intent.surrogateInvalid", "$.newText");
-  if (intent.oldText === intent.newText) {
-    throw new ByteFenceContractError(
-      "intent.replacementNoop",
-      "The replacement must change the declared byte sequence.",
-      "$.newText"
-    );
-  }
-  assertEqual(
-    intent.expectedOccurrences,
-    1,
-    "intent.expectedOccurrencesUnsupported",
-    "$.expectedOccurrences"
-  );
+  validateParsedIntent(intent);
   return deepFreeze(intent);
 }
 
@@ -283,14 +262,12 @@ export function sha256Hex(bytes) {
 }
 
 export function hasUtf8Bom(bytes) {
-  const input = copyBytes(bytes, "bytes");
-  return input.length >= UTF8_BOM.length && input.subarray(0, UTF8_BOM.length).equals(UTF8_BOM);
+  return copyBytes(bytes, "bytes", UTF8_BOM.length).equals(UTF8_BOM);
 }
 
 export function isValidUtf8(bytes) {
   try {
-    utf8Decoder.decode(copyBytes(bytes, "bytes"));
-    return true;
+    return isUtf8(copyBytes(bytes, "bytes"));
   } catch {
     return false;
   }
@@ -299,9 +276,11 @@ export function isValidUtf8(bytes) {
 export function countByteFenceLines(bytes) {
   const input = copyBytes(bytes, "bytes");
   if (input.length === 0) return 0;
+  const first = input.indexOf(0x0a);
+  if (first === -1) return 1;
   let lineFeeds = 0;
-  for (const byte of input) {
-    if (byte === 0x0a) lineFeeds += 1;
+  for (let i = first; i < input.length; i++) {
+    if (input[i] === 0x0a) lineFeeds += 1;
   }
   return lineFeeds + 1 - (input[input.length - 1] === 0x0a ? 1 : 0);
 }
@@ -346,45 +325,27 @@ function parseStrictJson(text, kind) {
     while (index < text.length && /[\u0009\u000a\u000d\u0020]/u.test(text[index])) index += 1;
   };
 
+  const stringBoundary = /["\\\u0000-\u001f]/g;
   const parseString = () => {
     if (text[index] !== '"') fail();
-    index += 1;
-    let result = "";
-    while (index < text.length) {
-      const character = text[index];
-      if (character === '"') {
-        index += 1;
-        return result;
-      }
-      if (character === "\\") {
-        index += 1;
-        if (index >= text.length) fail();
-        const escape = text[index];
-        index += 1;
-        const simpleEscapes = {
-          '"': '"',
-          "\\": "\\",
-          "/": "/",
-          b: "\b",
-          f: "\f",
-          n: "\n",
-          r: "\r",
-          t: "\t"
-        };
-        if (Object.hasOwn(simpleEscapes, escape)) {
-          result += simpleEscapes[escape];
-          continue;
+    const start = index;
+    stringBoundary.lastIndex = start + 1;
+    let escaped = false;
+    while (stringBoundary.test(text)) {
+      index = stringBoundary.lastIndex;
+      if (text[index - 1] === "\\") {
+        escaped = true;
+        stringBoundary.lastIndex++;
+      } else {
+        if (text[index - 1] !== '"') fail();
+        if (!escaped) return text.slice(start + 1, index - 1);
+        // Decode just this token. The object parser still checks decoded keys for duplicates.
+        try {
+          return JSON.parse(text.slice(start, index));
+        } catch {
+          fail();
         }
-        if (escape !== "u") fail();
-        const hexadecimal = text.slice(index, index + 4);
-        if (!/^[0-9a-fA-F]{4}$/.test(hexadecimal)) fail();
-        result += String.fromCharCode(Number.parseInt(hexadecimal, 16));
-        index += 4;
-        continue;
       }
-      if (character.charCodeAt(0) < 0x20) fail();
-      result += character;
-      index += 1;
     }
     fail();
   };
@@ -603,7 +564,6 @@ function assertSafeInteger(value, location, minimum, maximum) {
 function documentLimit(kind) {
   if (kind === "intent") return BYTEFENCE_MAX_INTENT_BYTES;
   if (kind === "policy") return BYTEFENCE_MAX_POLICY_BYTES;
-  if (kind === "receipt") return BYTEFENCE_MAX_RECEIPT_BYTES;
   return BYTEFENCE_MAX_RECEIPT_BYTES;
 }
 
@@ -717,7 +677,7 @@ function validateJsonStrings(value, code, location, seen) {
   }
 }
 
-function copyBytes(value, label) {
+function copyBytes(value, label, prefixLength) {
   if (!Buffer.isBuffer(value) && !(value instanceof Uint8Array)) {
     throw new ByteFenceContractError(
       "input.bytesRequired",
@@ -725,7 +685,7 @@ function copyBytes(value, label) {
       "$"
     );
   }
-  return Buffer.from(value);
+  return prefixLength === undefined ? Buffer.from(value) : Buffer.copyBytesFrom(value, 0, prefixLength);
 }
 
 function isPlainRecord(value) {

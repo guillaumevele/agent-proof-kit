@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { applyInitPlan, planInit } from "../../src/core/init.js";
@@ -51,7 +51,7 @@ test("init merges into existing files and is idempotent", () => {
   writeFileSync(join(root, "AGENTS.md"), "# House rules\n\nRun tests before committing.\n");
   writeFileSync(join(root, ".mcp.json"), JSON.stringify({ mcpServers: { other: { command: "other-server" } } }));
   const settingsDir = join(root, ".claude");
-  spawnSync("mkdir", ["-p", settingsDir]);
+  mkdirSync(settingsDir);
   writeFileSync(join(settingsDir, "settings.json"), JSON.stringify({
     permissions: { allow: ["Bash(npm test)"] },
     hooks: { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "./lint.sh" }] }] }
