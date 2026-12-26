@@ -38,7 +38,7 @@
   "codeIntegrity": {
     "algorithm": "sha256",
     "files": {
-      ".vibe/tools/_bytefence_runtime.py": "640d6014d15029284cc2fe86a50822e1cf1a3e46852033926500beb3cb1937a0",
+      ".vibe/tools/_bytefence_runtime.py": "f33d094563b724b922018ed3ec121a304049b4d60d2530f18bbe7a44928b02bb",
       ".vibe/tools/bytefence_apply.py": "e8222dab1345cce2743ed5df2a84d84467109442c249af5d6336b8922dcbbd4e",
       ".vibe/hooks/bytefence_guard.py": "690eba42e347ef8de89b7d957222c2dda0f8150d5dfeda8c5e232202cbe58ab7"
     }

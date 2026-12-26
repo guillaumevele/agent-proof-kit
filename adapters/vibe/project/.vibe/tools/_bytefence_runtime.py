@@ -408,15 +408,15 @@ async def run_broker(request: BrokerRequest) -> BrokerOutcome:
 
     document = build_intent_document(target_path, request.old_text, request.new_text)
     intent_path = write_private_intent(encode_intent(document))
-    argv = build_broker_argv(
-        request,
-        root=root,
-        intent_path=intent_path,
-        policy_path=policy_path,
-        receipt_path=receipt_path,
-    )
 
     try:
+        argv = build_broker_argv(
+            request,
+            root=root,
+            intent_path=intent_path,
+            policy_path=policy_path,
+            receipt_path=receipt_path,
+        )
         try:
             validate_receipt_parent(root, receipt_path, create_missing=False)
             require_fresh_receipt_path(receipt_path)

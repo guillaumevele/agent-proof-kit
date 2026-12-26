@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import hashlib
 import importlib.util
 import json
@@ -268,6 +269,20 @@ class RuntimeTests(unittest.TestCase):
             self.assertEqual(outcome.status, "broker-timeout-unknown-state")
             self.assertFalse(outcome.retry_automatically)
             self.assertFalse(intent_paths[0].exists())
+
+    def test_invalid_broker_command_cleans_private_intent(self):
+        for command in ((), ("",), ("agent-proof", " ")):
+            with self.subTest(command=command), self.make_root() as raw_root:
+                root = Path(raw_root)
+                intent_directory = root / "intents"
+                intent_directory.mkdir()
+                request = dataclasses.replace(
+                    self.make_request(root, "pass"), command=command
+                )
+                with mock.patch.object(tempfile, "tempdir", str(intent_directory)):
+                    with self.assertRaises(runtime.BridgeInputError):
+                        asyncio.run(runtime.run_broker(request))
+                self.assertEqual(list(intent_directory.iterdir()), [])
 
     def test_success_without_fresh_receipt_is_unknown_state(self):
         with self.make_root() as raw_root:

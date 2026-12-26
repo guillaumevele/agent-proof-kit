@@ -51,6 +51,19 @@ test("path tricks do not escape the protected set", () => {
   assert.equal(decide({ tool_name: "Edit", tool_input: { file_path: `${root}/SRC/Config.js` } }, "linux").decision, "allow");
 });
 
+test("a root entry whose name starts with two dots is still inside the root", () => {
+  const dotted = parseGuardConfig(JSON.stringify({ version: 1, protected: ["..fixture", "..private/"] }));
+  const decideDotted = (filePath) => evaluateGuard(
+    { cwd: root, tool_name: "Edit", tool_input: { file_path: filePath } },
+    { root, config: dotted, platform: "linux" }
+  ).decision;
+
+  assert.equal(decideDotted(`${root}/..fixture`), "deny");
+  assert.equal(decideDotted("..private/token.txt"), "deny");
+  assert.equal(decideDotted("../..fixture"), "allow");
+  assert.equal(decideDotted(".."), "allow");
+});
+
 test("Codex apply_patch headers are parsed relative to the hook cwd", () => {
   const patch = [
     "*** Begin Patch",

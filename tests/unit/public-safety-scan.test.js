@@ -35,6 +35,23 @@ test("ignores Python bytecode caches", () => {
   assert.equal(result.findings.length, 0);
 });
 
+test("detects environment files at the root of the scanned directory", () => {
+  for (const [name, expected] of [
+    [".env", 1],
+    [".env.production", 1],
+    [".ENV.local", 1],
+    [".env.example", 0],
+    [".environment.md", 0]
+  ]) {
+    const dir = mkdtempSync(join(tmpdir(), "agent-proof-env-root-"));
+    writeFileSync(join(dir, name), "SYNTHETIC=1\n");
+
+    const findings = scanPublicSurface(dir, policy).findings
+      .filter((finding) => finding.id === "surface.env_file");
+    assert.equal(findings.length, expected, name);
+  }
+});
+
 test("can scope deterministic fixture scans to tracked paths", () => {
   const dir = mkdtempSync(join(tmpdir(), "agent-proof-tracked-scan-"));
   writeFileSync(join(dir, "tracked.md"), "Public synthetic fixture only.\n");

@@ -185,7 +185,9 @@ export function extractPatchPaths(patch) {
 function toRootRelative(candidate, cwd, root) {
   const absolute = isAbsolute(candidate) ? resolve(candidate) : resolve(cwd, candidate);
   const rel = relative(resolve(root), absolute);
-  if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) return rel === "" ? "." : null;
+  if (rel === "") return ".";
+  // Only a ".." segment leaves the root; "..name" is an ordinary entry inside it.
+  if (rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return null;
   return rel.split(sep).join("/");
 }
 
