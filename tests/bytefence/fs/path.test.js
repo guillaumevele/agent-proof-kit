@@ -44,24 +44,20 @@ test("denies absolute, parent, Windows and non-portable path forms", () => {
   const root = fixtureRoot();
   writeFileSync(join(root, "target.txt"), "safe\n");
 
-  for (const targetPath of [
-    "/tmp/target.txt",
-    "../target.txt",
-    "src/../target.txt",
-    "C:\\target.txt",
-    "server\\share\\target.txt",
-    "target.txt:stream",
-    "target?.txt",
-    "target|pipe.txt",
-    "CON",
-    "COM¹.txt",
-    "target.txt."
+  for (const [targetPath, code] of [
+    ["/tmp/target.txt", "path.absolute_denied"],
+    ["../target.txt", "path.segment_invalid"],
+    ["src/../target.txt", "path.segment_invalid"],
+    ["C:\\target.txt", "path.absolute_denied"],
+    ["server\\share\\target.txt", "path.separator_invalid"],
+    ["target.txt:stream", "path.segment_invalid"],
+    ["target?.txt", "path.segment_invalid"],
+    ["target|pipe.txt", "path.segment_invalid"],
+    ["CON", "path.segment_invalid"],
+    ["COM¹.txt", "path.segment_invalid"],
+    ["target.txt.", "path.segment_invalid"]
   ]) {
-    assert.throws(
-      () => inspectByteFenceTarget({ root, targetPath }),
-      ByteFencePathError,
-      targetPath
-    );
+    assertPathError(() => inspectByteFenceTarget({ root, targetPath }), code);
   }
 });
 

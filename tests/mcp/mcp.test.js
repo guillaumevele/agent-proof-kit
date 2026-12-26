@@ -1,4 +1,4 @@
-import test from "node:test";
+import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
@@ -16,83 +16,76 @@ import { tmpdir } from "node:os";
 
 const serverPath = resolve("bin/agent-proof-mcp.js");
 
+// Only read-only calls against the same checkout share a session.
+let checkoutClient;
+after(async () => { await checkoutClient?.close(); });
+
+async function readOnlyClient() {
+  checkoutClient ??= await connectClient();
+  return checkoutClient;
+}
+
 test("MCP server exposes practical proof workflow tools", async () => {
-  const client = await connectClient();
-  try {
-    const tools = await client.listTools();
-    const toolNames = tools.tools.map((tool) => tool.name).sort();
-    assert.deepEqual(toolNames, [
-      "agent_proof_compile_policy",
-      "agent_proof_create_bundle",
-      "agent_proof_diff_runs",
-      "agent_proof_export_trace",
-      "agent_proof_read_artifact",
-      "agent_proof_render_dashboard",
-      "agent_proof_scan_surface",
-      "agent_proof_sign_bundle",
-      "agent_proof_status",
-      "agent_proof_verify_bundle_signature",
-      "agent_proof_verify_run",
-      "bytefence_apply",
-      "bytefence_check"
-    ]);
-  } finally {
-    await client.close();
-  }
+  const client = await readOnlyClient();
+  const tools = await client.listTools();
+  const toolNames = tools.tools.map((tool) => tool.name).sort();
+  assert.deepEqual(toolNames, [
+    "agent_proof_compile_policy",
+    "agent_proof_create_bundle",
+    "agent_proof_diff_runs",
+    "agent_proof_export_trace",
+    "agent_proof_read_artifact",
+    "agent_proof_render_dashboard",
+    "agent_proof_scan_surface",
+    "agent_proof_sign_bundle",
+    "agent_proof_status",
+    "agent_proof_verify_bundle_signature",
+    "agent_proof_verify_run",
+    "bytefence_apply",
+    "bytefence_check"
+  ]);
 });
 
 test("MCP server verifies the bundled safe run", async () => {
-  const client = await connectClient();
-  try {
-    const result = await client.callTool({
-      name: "agent_proof_verify_run",
-      arguments: {
-        response_format: "json"
-      }
-    });
-    const payload = JSON.parse(textContent(result));
-    assert.equal(payload.status, "pass");
-    assert.equal(payload.score, 100);
-    assert.equal(payload.runId, "demo-agent-run-001");
-  } finally {
-    await client.close();
-  }
+  const client = await readOnlyClient();
+  const result = await client.callTool({
+    name: "agent_proof_verify_run",
+    arguments: {
+      response_format: "json"
+    }
+  });
+  const payload = JSON.parse(textContent(result));
+  assert.equal(payload.status, "pass");
+  assert.equal(payload.score, 100);
+  assert.equal(payload.runId, "demo-agent-run-001");
 });
 
 test("MCP server scans the workspace with extra private terms", async () => {
-  const client = await connectClient();
-  try {
-    const result = await client.callTool({
-      name: "agent_proof_scan_surface",
-      arguments: {
-        scan_path: "examples",
-        private_terms: ["needle-private-term"],
-        response_format: "json"
-      }
-    });
-    const payload = JSON.parse(textContent(result));
-    assert.equal(payload.status, "pass");
-    assert.equal(payload.rootPath, "examples");
-  } finally {
-    await client.close();
-  }
+  const client = await readOnlyClient();
+  const result = await client.callTool({
+    name: "agent_proof_scan_surface",
+    arguments: {
+      scan_path: "examples",
+      private_terms: ["needle-private-term"],
+      response_format: "json"
+    }
+  });
+  const payload = JSON.parse(textContent(result));
+  assert.equal(payload.status, "pass");
+  assert.equal(payload.rootPath, "examples");
 });
 
 test("MCP server reports diff regressions", async () => {
-  const client = await connectClient();
-  try {
-    const result = await client.callTool({
-      name: "agent_proof_diff_runs",
-      arguments: {
-        response_format: "json"
-      }
-    });
-    const payload = JSON.parse(textContent(result));
-    assert.equal(payload.status, "fail");
-    assert.ok(payload.newFindings.some((finding) => finding.id === "action.unknown_type"));
-  } finally {
-    await client.close();
-  }
+  const client = await readOnlyClient();
+  const result = await client.callTool({
+    name: "agent_proof_diff_runs",
+    arguments: {
+      response_format: "json"
+    }
+  });
+  const payload = JSON.parse(textContent(result));
+  assert.equal(payload.status, "fail");
+  assert.ok(payload.newFindings.some((finding) => finding.id === "action.unknown_type"));
 });
 
 test("MCP server exports a JSONL trace fixture with redactions", async () => {
@@ -122,23 +115,19 @@ test("MCP server exports a JSONL trace fixture with redactions", async () => {
 });
 
 test("MCP server exports a framework trace fixture", async () => {
-  const client = await connectClient();
-  try {
-    const result = await client.callTool({
-      name: "agent_proof_export_trace",
-      arguments: {
-        from: "langgraph-stream",
-        input: "examples/adapters/langgraph-stream.json",
-        response_format: "json"
-      }
-    });
-    const payload = JSON.parse(textContent(result));
-    assert.equal(payload.source, "langgraph-stream");
-    assert.equal(payload.run.runId, "langgraph-stream-demo-001");
-    assert.ok(payload.run.actions.length > 0);
-  } finally {
-    await client.close();
-  }
+  const client = await readOnlyClient();
+  const result = await client.callTool({
+    name: "agent_proof_export_trace",
+    arguments: {
+      from: "langgraph-stream",
+      input: "examples/adapters/langgraph-stream.json",
+      response_format: "json"
+    }
+  });
+  const payload = JSON.parse(textContent(result));
+  assert.equal(payload.source, "langgraph-stream");
+  assert.equal(payload.run.runId, "langgraph-stream-demo-001");
+  assert.ok(payload.run.actions.length > 0);
 });
 
 test("MCP server compiles a YAML policy and writes JSON output", async () => {
@@ -300,38 +289,30 @@ test("generic MCP writers refuse final symlinks and hardlinks outside the worksp
 });
 
 test("MCP server refuses paths outside the workspace root", async () => {
-  const client = await connectClient();
-  try {
-    const result = await client.callTool({
-      name: "agent_proof_scan_surface",
-      arguments: {
-        scan_path: "../",
-        response_format: "json"
-      }
-    });
-    assert.equal(result.isError, true);
-    assert.match(textContent(result), /must stay under workspace root/);
-  } finally {
-    await client.close();
-  }
+  const client = await readOnlyClient();
+  const result = await client.callTool({
+    name: "agent_proof_scan_surface",
+    arguments: {
+      scan_path: "../",
+      response_format: "json"
+    }
+  });
+  assert.equal(result.isError, true);
+  assert.match(textContent(result), /must stay under workspace root/);
 });
 
 test("MCP server reads checked-in generated artifacts", async () => {
-  const client = await connectClient();
-  try {
-    const result = await client.callTool({
-      name: "agent_proof_read_artifact",
-      arguments: {
-        artifact: "gate_coverage",
-        response_format: "json"
-      }
-    });
-    const payload = JSON.parse(textContent(result));
-    assert.equal(payload.path, "docs/generated/gate-coverage.md");
-    assert.match(payload.content, /Gate Coverage Matrix/);
-  } finally {
-    await client.close();
-  }
+  const client = await readOnlyClient();
+  const result = await client.callTool({
+    name: "agent_proof_read_artifact",
+    arguments: {
+      artifact: "gate_coverage",
+      response_format: "json"
+    }
+  });
+  const payload = JSON.parse(textContent(result));
+  assert.equal(payload.path, "docs/generated/gate-coverage.md");
+  assert.match(payload.content, /Gate Coverage Matrix/);
 });
 
 async function connectClient(workspaceRoot = resolve(".")) {

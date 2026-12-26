@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
-import { scanText } from "./text-scan.js";
+import { createTextScanner } from "./text-scan.js";
 
 const skippedDirectories = new Set([
   ".git",
@@ -13,15 +13,14 @@ const skippedDirectories = new Set([
 const skippedExtensions = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp", ".pdf", ".zip", ".gz", ".tgz"]);
 
 export function scanPublicSurface(rootPath, policy = {}, options = {}) {
-  const files = listFiles(rootPath);
   const includedPaths = normalizeIncludedPaths(options.includedPaths);
+  const files = listFiles(rootPath, includedPaths);
+  const scanText = createTextScanner(policy);
   const findings = [];
   const skippedFiles = [];
   let filesScanned = 0;
 
   for (const file of files) {
-    const rootRelativePath = relative(rootPath, file).split(sep).join("/");
-    if (includedPaths && !includedPaths.has(rootRelativePath)) continue;
     const rel = relative(options.rootDir ?? rootPath, file);
     const fileFindings = scanFileName(rel);
     findings.push(...fileFindings);
@@ -42,7 +41,7 @@ export function scanPublicSurface(rootPath, policy = {}, options = {}) {
 
     const content = readFileSync(file, "utf8");
     filesScanned += 1;
-    findings.push(...scanText(content, rel, policy));
+    for (const match of scanText(content, rel)) findings.push(match);
   }
 
   return {
@@ -62,23 +61,29 @@ function normalizeIncludedPaths(paths) {
   return new Set(paths.map((path) => path.split("\\").join("/")));
 }
 
-function listFiles(rootPath) {
+function listFiles(rootPath, includedPaths) {
   const files = [];
-  const entries = readdirSync(rootPath, { withFileTypes: true });
-
-  for (const entry of entries) {
-    const fullPath = join(rootPath, entry.name);
-    if (entry.isDirectory()) {
-      if (!skippedDirectories.has(entry.name)) {
-        files.push(...listFiles(fullPath));
-      }
-      continue;
+  const directories = new Set();
+  for (const path of includedPaths ?? []) {
+    for (let i = path.indexOf("/"); i !== -1; i = path.indexOf("/", i + 1)) {
+      directories.add(path.slice(0, i));
     }
-    if (!entry.isFile()) continue;
-    if (skippedExtensions.has(extensionOf(entry.name))) continue;
-    files.push(fullPath);
   }
-
+  function walk(dir) {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const fullPath = join(dir, entry.name);
+      const rel = includedPaths && relative(rootPath, fullPath).split(sep).join("/");
+      if (entry.isDirectory()) {
+        if (!skippedDirectories.has(entry.name) && (!includedPaths || directories.has(rel))) {
+          walk(fullPath);
+        }
+      } else if (entry.isFile() && !skippedExtensions.has(extensionOf(entry.name)) &&
+          (!includedPaths || includedPaths.has(rel))) {
+        files.push(fullPath);
+      }
+    }
+  }
+  walk(rootPath);
   return files.sort();
 }
 

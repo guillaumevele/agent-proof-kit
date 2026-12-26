@@ -210,9 +210,9 @@ Machine-readable artifacts:
     sarif: agent-proof-results.sarif
 ```
 
-The composite action installs its locked production dependencies inside the
-action checkout with lifecycle scripts disabled. Consumers need Node.js 22 or
-newer, but do not need to run `npm install` for Agent Proof Kit first.
+The composite action in this checkout runs `.json` policies with Node.js 22 or newer alone.
+For other policy filenames it installs locked production dependencies inside
+the action checkout with lifecycle scripts disabled.
 
 See [docs/integrations/github-action.md](docs/integrations/github-action.md).
 

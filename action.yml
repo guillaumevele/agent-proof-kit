@@ -23,6 +23,7 @@ runs:
   using: composite
   steps:
     - name: Install locked runtime dependencies
+      if: ${{ !endsWith(inputs.policy, '.json') }}
       shell: bash
       env:
         AGENT_PROOF_ACTION_PATH: ${{ github.action_path }}

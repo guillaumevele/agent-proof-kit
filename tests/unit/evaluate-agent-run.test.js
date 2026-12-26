@@ -58,3 +58,12 @@ test("requires final outputs to declare auditable claims", () => {
   assert.equal(result.status, "fail");
   assert.ok(result.findings.some((finding) => finding.id === "claim.no_declared_claims"));
 });
+
+test("scans the last node of a trace larger than the function argument limit", () => {
+  const objectives = Array(150_000).fill("step");
+  objectives.push("private-marker");
+  const result = evaluateAgentRun({ ...safeRun, objectives }, { ...policy, privateTerms: ["private-marker"] });
+  assert.equal(result.status, "fail");
+  assert.deepEqual(result.findings.filter((item) => item.id === "privacy.private_term")
+    .map((item) => item.location), ["$.objectives[150000]"]);
+});

@@ -13,7 +13,6 @@ import {
   statSync,
   writeFileSync
 } from "node:fs";
-import { createServer } from "node:http";
 import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -35,13 +34,14 @@ import { evaluateByteFence } from "../src/core/bytefence-evaluate.js";
 import {
   ByteFencePathError,
   inspectByteFenceTarget,
-  readByteFenceTarget
+  readByteFenceTarget,
+  sameByteFenceFileIdentity
 } from "../src/core/bytefence-path.js";
 import { receiptDigest, verifyByteFenceReceipt } from "../src/core/bytefence-receipt.js";
 import { diffAgentRuns } from "../src/core/diff-agent-runs.js";
 import { evaluateAgentRun } from "../src/core/evaluate-agent-run.js";
 import { normalizeJsonlTrace } from "../src/core/normalize-jsonl.js";
-import { compilePolicyDefinition, loadPolicyFile, readPolicyDefinition } from "../src/core/policy-loader.js";
+import { loadPolicyFile } from "../src/core/policy-loader.js";
 import { createProofAttestation, verifyProofAttestation } from "../src/core/proof-signature.js";
 import { exportTraceFixture, supportedTraceSources } from "../src/core/trace-export.js";
 import { GuardConfigError, denialMessage, evaluateGuard, loadGuardConfig } from "../src/core/guard.js";
@@ -307,7 +307,7 @@ export async function main(argv = process.argv.slice(2), io = process) {
 
   if (command === "compile-policy") {
     const inputPath = resolve(requireFlag(flags, "input"));
-    const policy = compilePolicyDefinition(readPolicyDefinition(inputPath));
+    const policy = loadPolicyFile(inputPath);
     writeOutput(`${JSON.stringify(policy, null, 2)}\n`, flags, io.stdout);
     return 0;
   }
@@ -417,6 +417,7 @@ export async function main(argv = process.argv.slice(2), io = process) {
   }
 
   if (command === "serve") {
+    const { createServer } = await import("node:http");
     const html = buildDashboardHtml(flags);
     const port = Number(flags.port ?? 8787);
     const server = createServer((request, response) => {
@@ -985,7 +986,7 @@ function readByteFenceInput(path, label, maxBytes) {
       );
     }
     const stat = snapshotByteFenceInput(rawStat);
-    if (!sameByteFenceInputIdentity(pathStat, stat)) {
+    if (!sameByteFenceFileIdentity(pathStat, stat)) {
       throw new ByteFenceCliError(
         `cli.${label}ChangedBeforeRead`,
         `The ByteFence ${label} input changed before it could be read.`,
@@ -1049,18 +1050,10 @@ function byteFenceInputTooLarge(label) {
   );
 }
 
-function sameByteFenceInputIdentity(left, right) {
-  if (left.dev === "0" && left.ino === "0" && right.dev === "0" && right.ino === "0") {
-    return false;
-  }
-  return left.dev === right.dev && left.ino === right.ino;
-}
-
 function snapshotByteFenceInput(stat) {
   return {
     dev: String(stat.dev),
     ino: String(stat.ino),
-    mode: Number(stat.mode),
     size: Number(stat.size),
     mtimeMs: Number(stat.mtimeMs),
     ctimeMs: Number(stat.ctimeMs)

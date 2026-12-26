@@ -159,6 +159,17 @@ test("binds operation identity to workspace, policy and manifest but not event t
   assert.equal(first.operationBindingDigest, later.operationBindingDigest);
   assert.notEqual(first.operationId, replay.operationId);
   assert.notEqual(first.workspaceIdDigest, replay.workspaceIdDigest);
+
+  const policy = { ...JSON.parse(policyBytes), id: "another-policy" };
+  const repolicy = evaluateByteFence({ ...fixture, policyBytes: Buffer.from(JSON.stringify(policy)) });
+  assert.equal(repolicy.status, "allow");
+  assert.notEqual(first.operationId, repolicy.operationId);
+
+  const changed = evaluateByteFence(allowedFixture({
+    preimage: Buffer.concat([fixture.preimage, Buffer.from("extra tail")])
+  }));
+  assert.equal(changed.status, "allow");
+  assert.notEqual(first.operationId, changed.operationId);
 });
 
 test("uses local profile only when cleartext diagnostics are explicitly requested", () => {

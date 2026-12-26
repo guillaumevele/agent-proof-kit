@@ -1,4 +1,4 @@
-import { normalizeJsonlTrace } from "./normalize-jsonl.js";
+import { normalizeJsonlTrace, parseJsonl } from "./normalize-jsonl.js";
 
 export const supportedTraceSources = [
   "agent-proof-jsonl",
@@ -581,20 +581,7 @@ function parseTraceRecords(text, collectionKeys) {
     }
   }
 
-  return {
-    metadata: {},
-    records: text
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .filter(Boolean)
-      .map((line, index) => {
-        try {
-          return JSON.parse(line);
-        } catch (error) {
-          throw new Error(`Invalid JSONL on line ${index + 1}: ${error.message}`);
-        }
-      })
-  };
+  return { metadata: {}, records: parseJsonl(text) };
 }
 
 function addInputFromValue(run, value, id) {
@@ -687,14 +674,15 @@ function normalizeTerms(terms) {
 function redactValue(value, terms) {
   if (!terms.length) return { value, redactedTerms: 0 };
 
+  const patterns = terms.map((term) => new RegExp(escapeRegExp(term), "gi"));
   let redactedTerms = 0;
 
   function visit(input) {
     if (typeof input === "string") {
       let output = input;
-      terms.forEach((term, index) => {
-        const escaped = escapeRegExp(term);
-        const pattern = new RegExp(escaped, "gi");
+      patterns.forEach((pattern, index) => {
+        pattern.lastIndex = 0;
+        if (!pattern.test(output)) return;
         output = output.replace(pattern, () => {
           redactedTerms += 1;
           return `[redacted-term-${index + 1}]`;

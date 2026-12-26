@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { extname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parse as parseYaml } from "yaml";
+
+const require = createRequire(import.meta.url);
 
 const bundledPolicyPacks = {
   default: "../../policies/default-policy.json",
@@ -18,7 +20,7 @@ export function readPolicyDefinition(path) {
   const text = readFileSync(path, "utf8");
   const extension = extname(path).toLowerCase();
   if (extension === ".yaml" || extension === ".yml") {
-    return parseYaml(text);
+    return require("yaml").parse(text);
   }
   return JSON.parse(text);
 }

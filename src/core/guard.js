@@ -102,9 +102,11 @@ export function evaluateGuard(payload, { root, config, platform = process.platfo
   const input = payload?.tool_input ?? {};
   const cwd = typeof payload?.cwd === "string" && payload.cwd ? payload.cwd : root;
   const caseInsensitive = platform === "darwin" || platform === "win32";
-  const patterns = [...new Set([...config.protected, ...GUARD_CONTROL_PATTERNS])];
-  const matchers = patterns.map((pattern) => compilePattern(pattern, caseInsensitive));
-  const isProtected = (relPath) => matchers.some((matcher) => matcher.test(relPath));
+  let matchesPath;
+  const isProtected = (relPath) => {
+    matchesPath ??= pathMatcher([...config.protected, ...GUARD_CONTROL_PATTERNS], caseInsensitive);
+    return matchesPath(relPath);
+  };
   const toRel = (candidate) => toRootRelative(candidate, cwd, root);
 
   if (OWN_MCP_SERVER.test(toolName)) {
@@ -193,6 +195,35 @@ function toRootRelative(candidate, cwd, root) {
 
 function normalizePattern(pattern) {
   return pattern.trim().replace(/\\/g, "/").replace(/^\.\//, "");
+}
+
+function pathMatcher(patterns, caseInsensitive) {
+  const literals = new Set();
+  const globs = [];
+  const needsRegex = /[*?]|[^\x20-\x7e]/;
+  for (const pattern of new Set(patterns)) {
+    if (needsRegex.test(pattern)) {
+      globs.push(compilePattern(pattern, caseInsensitive));
+    } else {
+      const path = pattern.endsWith("/") ? pattern.slice(0, -1) : pattern;
+      literals.add(caseInsensitive ? path.toLowerCase() : path);
+    }
+  }
+  let literalRegexes;
+  return (path) => {
+    // Keep RegExp case folding and line terminator semantics for unusual names.
+    if (/[^\x20-\x7e]/.test(path) || path.length > 4096) {
+      literalRegexes ??= patterns.filter((pattern) => !needsRegex.test(pattern))
+        .map((pattern) => compilePattern(pattern, caseInsensitive));
+      return literalRegexes.some((matcher) => matcher.test(path)) || globs.some((matcher) => matcher.test(path));
+    }
+    const key = caseInsensitive ? path.toLowerCase() : path;
+    if (literals.has(key)) return true;
+    for (let i = key.indexOf("/"); i !== -1; i = key.indexOf("/", i + 1)) {
+      if (literals.has(key.slice(0, i))) return true;
+    }
+    return globs.some((matcher) => matcher.test(path));
+  };
 }
 
 export function compilePattern(pattern, caseInsensitive = false) {

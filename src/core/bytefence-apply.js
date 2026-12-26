@@ -518,7 +518,7 @@ function acquireByteFenceLock({ targetPath, operationBindingDigest }) {
     return {
       path,
       descriptor,
-      stat: snapshotIdentity(fstatSync(descriptor, { bigint: true })),
+      stat: fstatSync(descriptor, { bigint: true }),
       released: false
     };
   } catch {
@@ -588,7 +588,7 @@ function createByteFenceTemporary({
       return {
         path,
         descriptor,
-        stat: snapshotIdentity(fstatSync(descriptor, { bigint: true })),
+        stat: fstatSync(descriptor, { bigint: true }),
         renamed: false
       };
     } catch {
@@ -728,7 +728,7 @@ function sameTargetSnapshot(leftTarget, leftRead, rightTarget, rightRead) {
     leftRead.stat.mode === rightRead.stat.mode &&
     leftRead.stat.nlink === rightRead.stat.nlink &&
     leftRead.stat.size === rightRead.stat.size &&
-    sha256Hex(leftRead.bytes) === sha256Hex(rightRead.bytes)
+    leftRead.bytes.equals(rightRead.bytes)
   );
 }
 
@@ -868,28 +868,11 @@ function releaseOwnedLock(lock) {
 
 function unlinkIfOwned(path, identity) {
   try {
-    const current = snapshotIdentity(lstatSync(path, { bigint: true }));
-    if (sameIdentity(identity, current)) unlinkSync(path);
+    const current = lstatSync(path, { bigint: true });
+    if (sameByteFenceFileIdentity(identity, current)) unlinkSync(path);
   } catch {
     // Missing or replaced transaction files are never blindly unlinked.
   }
-}
-
-function snapshotIdentity(stat) {
-  return {
-    dev: String(stat.dev),
-    ino: String(stat.ino),
-    size: Number(stat.size),
-    mode: Number(stat.mode)
-  };
-}
-
-function sameIdentity(left, right) {
-  if (!left || !right) return false;
-  if (left.dev === "0" && left.ino === "0" && right.dev === "0" && right.ino === "0") {
-    return false;
-  }
-  return left.dev === right.dev && left.ino === right.ino;
 }
 
 function samePath(left, right) {
