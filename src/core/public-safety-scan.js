@@ -85,7 +85,8 @@ function listFiles(rootPath) {
 function scanFileName(path) {
   const normalized = path.toLowerCase();
   const findings = [];
-  if (normalized.endsWith(".env") || normalized.includes("/.env.")) {
+  const rootEnvFile = normalized.startsWith(".env.") && normalized !== ".env.example";
+  if (normalized.endsWith(".env") || normalized.includes("/.env.") || rootEnvFile) {
     findings.push({
       id: "surface.env_file",
       severity: "critical",

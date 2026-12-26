@@ -6,7 +6,18 @@ and published releases follow semantic versioning.
 
 ## [Unreleased]
 
-No unreleased changes.
+### Security
+
+- The guard no longer treats a root entry whose name starts with two dots, such
+  as `..fixture`, as outside the project; such an entry is now protected when a
+  pattern lists it.
+- The public scan now reports `.env.*` files at the root of the scanned
+  directory. A root `.env.example` stays allowed.
+
+### Fixed
+
+- The Mistral Vibe adapter removes its private intent file when the configured
+  broker command is invalid.
 
 ## [0.8.0] - 2026-09-20
 
